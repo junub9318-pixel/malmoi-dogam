@@ -75,7 +75,7 @@ module.exports = async function handler(req, res) {
   const r = await generate({
     parts: [{ text: prompt }],
     schema: SCHEMA,
-    timeoutMs: 6000,
+    timeoutMs: 5000,
     temperature: 0
   });
   if (r.error) {
@@ -97,7 +97,7 @@ module.exports = async function handler(req, res) {
         '예: 사과→🍎, 문→🚪, 몸→🧍, 밥→🍚. 이모지 한 글자만 답하고 한글·영어·숫자·설명은 넣지 마. ' +
         'JSON만 답해: {"emoji":"🍎"}' }],
       schema: EMOJI_SCHEMA,
-      timeoutMs: 2500,
+      timeoutMs: 2000,
       temperature: 0
     });
     if (!r2.error) emoji = pickEmoji((r2.data || {}).emoji);
