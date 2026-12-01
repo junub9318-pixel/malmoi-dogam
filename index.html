@@ -1709,17 +1709,29 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   }
   function fcheck(){
     var w = parse(S.fseq); if (!w || S.fbusy) return;
-    var tk = ++S.token; S.fbusy = true; S.fres = null; S.fhint = 0; render(); say('살펴볼게요!');
-    function local(){ if (tk !== S.token) return; fdone(WORDS[w] ? realRes(w, WORDS[w][0], WORDS[w][1]) : failRes(w, nearest(w))); }
-    if (WORDS[w] || AI.mode !== 'claude') return setTimeout(local, 400);
-    var q = '"' + w + '"가 어린이가 일상에서 쓰는 실제 우리말 낱말이야? 소리 흉내말이나 뜻 없는 글자 조합이면 false야. JSON만 답해: {"real":true 또는 false,"meaning":"어린이에게 알려 주는 한 문장 뜻풀이","similar":"real이 false일 때, 자음이나 모음을 하나 더하거나 빼거나 바꿔서 만들 수 있는 가장 비슷한 실제 낱말(한글 1~3글자, 아니면 빈 문자열)"}';
+    var tk = ++S.token, done = false; S.fbusy = true; S.fres = null; S.fhint = 0; render(); say('살펴볼게요!');
+    /* 한 번만 결과를 낸다. 늦게 온 응답이나 시간 초과가 겹쳐도 보상이 두 번 들어가지 않게. */
+    function fin(r){ if (done || tk !== S.token) return; done = true; fdone(r); }
+    function local(){ if (tk !== S.token) return; fin(WORDS[w] ? realRes(w, WORDS[w][0], WORDS[w][1]) : failRes(w, nearest(w))); }
+    function judge(r){
+      if (r && r.real === true && validWord(w)) return fin(realRes(w, r.emoji || '📖', String(r.meaning || '').slice(0, 70)));
+      var ln = nearest(w, 2); if (ln) return fin(failRes(w, ln));
+      var s2 = r && String(r.similar || '').replace(/\s+/g, '');
+      if (s2 && s2 !== w && validWord(s2)) return fin(failRes(w, s2));
+      local();
+    }
+    if (WORDS[w]) return setTimeout(local, 400);
+    /* 서버 배포본(Vercel): 내장 사전에 없는 낱말은 /api/check-word로 AI에게 묻는다. */
+    if (AI.mode === 'server'){
+      var t = setTimeout(local, 9000);
+      post('/api/check-word', {word:w}).then(function(r){ clearTimeout(t); if (tk !== S.token) return; judge(r); }).catch(function(){ clearTimeout(t); local(); });
+      return;
+    }
+    if (AI.mode !== 'claude') return setTimeout(local, 400);
+    var q = '"' + w + '"가 어린이가 일상에서 쓰는 실제 우리말 낱말이야? 소리 흉내말이나 뜻 없는 글자 조합이면 false야. JSON만 답해: {"real":true 또는 false,"emoji":"대표 이모지 1개","meaning":"어린이에게 알려 주는 한 문장 뜻풀이","similar":"real이 false일 때, 자음이나 모음을 하나 더하거나 빼거나 바꿔서 만들 수 있는 가장 비슷한 실제 낱말(한글 1~3글자, 아니면 빈 문자열)"}';
     sample.json(q, {modelTier:'quick', cache:false}).then(function(r){
       if (tk !== S.token) return;
-      if (r && r.real === true && validWord(w)) return fdone(realRes(w, '📖', String(r.meaning || '').slice(0, 70)));
-      var ln = nearest(w, 2); if (ln) return fdone(failRes(w, ln));
-      var s2 = r && String(r.similar || '').replace(/\s+/g, '');
-      if (s2 && s2 !== w && validWord(s2)) return fdone(failRes(w, s2));
-      local();
+      judge(r);
     }).catch(local);
   }
   function freeHTML(){
