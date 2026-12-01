@@ -269,6 +269,7 @@ p{margin:0}
 /* 링크를 버튼처럼: 말모이 학부모 화면 열기 */
 .btnlink{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .small{font-size:.9rem;color:var(--muted)}
+.fmean{font-size:1rem;line-height:1.42;color:var(--ink);opacity:.8;margin:.1em auto .25em;max-width:24ch;padding:0 14px;word-break:keep-all}
 
 body.calm *{animation:none!important;transition:none!important}
 body.calm .tile,body.calm .card,body.calm .slot.filled{filter:saturate(.55)}
@@ -1741,7 +1742,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
     h += '<button class="go" data-act="fcheck"' + (!w || S.fbusy ? ' disabled' : '') + '>' + ICON('look') + ' 이 단어 확인!</button>';
     if (S.fbusy) h += '<div class="dots" aria-label="살펴보는 중"><i></i><i></i><i></i></div>';
     else if (r && r.real){
-      h += '<div class="cele"><div class="pic big" aria-hidden="true">' + esc(r.e) + '</div><p class="word">' + esc(r.word) + '</p>' + (r.meaning ? '<p class="small">' + esc(r.meaning) + '</p>' : '') + '<button class="spk" data-act="fspeak" aria-label="소리 듣기">' + ICON('spk') + '</button>';
+      h += '<div class="cele"><div class="pic big" aria-hidden="true">' + esc(r.e) + '</div><p class="word">' + esc(r.word) + '</p>' + (r.meaning ? '<p class="fmean">' + esc(r.meaning) + '</p>' : '') + '<button class="spk" data-act="fspeak" aria-label="소리 듣기">' + ICON('spk') + '</button>';
       if (S.last){
         h += '<div class="reward" role="status"><span class="rw">' + ICON('acorn') + '<b>도토리 +' + S.last.ac + '</b></span><span class="rw">' + ICON('star') + '<b>경험치 +' + S.last.xp + '</b></span>' + (S.last.lb ? '<span class="rw">' + ICON('acorn') + '<b>글자 수 보너스 +' + S.last.lb + '</b></span>' : '') + '</div>';
         if (S.last.up) h += '<p class="levelup">토리가 레벨 ' + S.last.up + '이 되었어요!</p>';
