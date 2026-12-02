@@ -813,59 +813,101 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
 
   /* ----- 소리: 녹음 파일 → 서버 목소리 → 기기 목소리 순서로 시도한다 ----- */
   var JSOUND = {'ㄱ':'그','ㄲ':'끄','ㄴ':'느','ㄷ':'드','ㄸ':'뜨','ㄹ':'르','ㅁ':'므','ㅂ':'브','ㅃ':'쁘','ㅅ':'스','ㅆ':'쓰','ㅇ':'이응','ㅈ':'즈','ㅉ':'쯔','ㅊ':'츠','ㅋ':'크','ㅌ':'트','ㅍ':'프','ㅎ':'흐','ㅏ':'아','ㅐ':'애','ㅑ':'야','ㅒ':'얘','ㅓ':'어','ㅔ':'에','ㅕ':'여','ㅖ':'예','ㅗ':'오','ㅘ':'와','ㅙ':'왜','ㅚ':'외','ㅛ':'요','ㅜ':'우','ㅝ':'워','ㅞ':'웨','ㅟ':'위','ㅠ':'유','ㅡ':'으','ㅢ':'의','ㅣ':'이'};
-  var VX = {tts:false, rec:{}, audio:null};
+  var VX = {tts:false, rec:{}};
   function jamoText(ch, role){
     if (role === '받침'){ var n = {'ㄱ':'윽','ㄴ':'은','ㄷ':'읃','ㄹ':'을','ㅁ':'음','ㅂ':'읍','ㅇ':'응'}[ch]; if (n) return n; }
     return JSOUND[ch] || ch;
   }
-  function browserSay(txt, rate, done, queue){
-    try {
-      var ss = window.speechSynthesis, u = new SpeechSynthesisUtterance(txt), fin = false;
-      function end(){ if (fin) return; fin = true; if (done) done(); }
-      pickVoice(); u.lang = 'ko-KR'; if (koVoice){ u.voice = koVoice; u.lang = koVoice.lang.replace('_', '-'); }
-      u.rate = rate || .7; u.pitch = 1; u.volume = 1; u.onend = end; u.onerror = end;
-      if (!queue) ss.cancel();
-      setTimeout(end, 2600 + txt.length * 600);
-      ss.speak(u);
-    } catch (e) { if (done) done(); }
-  }
-  function voiceSay(txt, rate, done, queue){
-    if (!txt) return done && done();
-    var clip = txt.length <= 3 && /^[가-힣]+$/.test(txt);
-    function viaServer(){
-      if (!VX.tts || !clip) return browserSay(txt, rate, done, queue);
+  /* 소리는 이 한곳(AUD)에서만 낸다. 기기 목소리(speechSynthesis)와 녹음 파일(audio)을 한 줄로 세워
+     자모 소리·음절 소리·칭찬 문구·낱말 철자가 절대 겹치지 않게 한다. */
+  var AUD = {gen:0, q:[], cur:null, t:0, gap:300};
+  /* 소리 하나를 끝까지 재생하고 끝나면 onEnd를 부른다. 돌려주는 함수를 부르면 그 소리를 끊는다. */
+  function srcPlay(txt, rate, speechOnly, onEnd){
+    var dead = false, stops = [];
+    function stop(){ if (dead) return; dead = true; for (var i = 0; i < stops.length; i++){ try { stops[i](); } catch (e) {} } }
+    function finish(){ if (dead) return; stop(); onEnd(); }
+    function viaSpeech(){
+      var ss = window.speechSynthesis; if (!ss) return finish();
       try {
-        if (VX.audio){ VX.audio.pause(); }
-        var a = new Audio('/api/tts?text=' + encodeURIComponent(txt)); VX.audio = a; var fin = false;
-        function f(){ if (fin) return; fin = true; if (done) done(); }
-        a.onended = f; a.onerror = function(){ if (!fin){ fin = true; browserSay(txt, rate, done, queue); } };
-        var pr = a.play(); if (pr && pr.catch) pr.catch(function(){ if (!fin){ fin = true; browserSay(txt, rate, done, queue); } });
-      } catch (e) { browserSay(txt, rate, done, queue); }
+        var u = new SpeechSynthesisUtterance(txt), t = 0, used = false;
+        function end(){ if (used) return; used = true; clearTimeout(t); finish(); }
+        pickVoice(); u.lang = 'ko-KR';
+        if (koVoice){ u.voice = koVoice; u.lang = koVoice.lang.replace('_', '-'); }
+        u.rate = rate || .7; u.pitch = 1; u.volume = 1; u.onend = end; u.onerror = end;
+        /* iOS Safari는 onend를 놓칠 때가 있다: 넉넉한 안전 시간이 지나면 다음 소리로 넘어간다 */
+        t = setTimeout(end, 1600 + txt.length * 650);
+        stops.push(function(){ clearTimeout(t); try { ss.cancel(); } catch (e) {} });
+        ss.speak(u);
+      } catch (e) { finish(); }
     }
+    function viaAudio(src, fallback){
+      var a;
+      try { a = new Audio(src); } catch (e) { return fallback(); }
+      var used = false, t = 0;
+      function end(){ if (used) return; used = true; clearTimeout(t); finish(); }
+      function no(){ if (used) return; used = true; clearTimeout(t); if (!dead) fallback(); }
+      a.onended = end; a.onerror = no;
+      /* 파일이 응답하지 않아도 소리 줄이 멈추지 않게 */
+      t = setTimeout(end, 8000 + txt.length * 500);
+      stops.push(function(){ clearTimeout(t); try { a.pause(); } catch (e) {} });
+      var pr;
+      try { pr = a.play(); } catch (e) { return no(); }
+      if (pr && pr.catch) pr.catch(no);
+    }
+    function viaServer(){ if (!VX.tts) return viaSpeech(); viaAudio('/api/tts?text=' + encodeURIComponent(txt), viaSpeech); }
+    var clip = !speechOnly && txt.length <= 3 && /^[가-힣]+$/.test(txt);
     if (clip && AI.mode === 'server' && VX.rec[txt] !== false){
-      if (VX.rec[txt] === true){ return playRec(txt, done, viaServer); }
-      fetch('/audio/' + encodeURIComponent(txt) + '.mp3', {method:'HEAD'}).then(function(r){ VX.rec[txt] = r.ok; if (r.ok) playRec(txt, done, viaServer); else viaServer(); }).catch(function(){ VX.rec[txt] = false; viaServer(); });
-      return;
+      if (VX.rec[txt] === true){ viaAudio('/audio/' + encodeURIComponent(txt) + '.mp3', viaServer); return stop; }
+      fetch('/audio/' + encodeURIComponent(txt) + '.mp3', {method:'HEAD'}).then(function(r){
+        VX.rec[txt] = r.ok; if (dead) return;
+        if (r.ok) viaAudio('/audio/' + encodeURIComponent(txt) + '.mp3', viaServer); else viaServer();
+      }).catch(function(){ VX.rec[txt] = false; if (!dead) viaServer(); });
+      return stop;
     }
     viaServer();
+    return stop;
   }
-  function playRec(txt, done, fallback){
-    try {
-      if (VX.audio) VX.audio.pause();
-      var a = new Audio('/audio/' + encodeURIComponent(txt) + '.mp3'); VX.audio = a;
-      a.onended = function(){ if (done) done(); }; a.onerror = fallback;
-      var pr = a.play(); if (pr && pr.catch) pr.catch(fallback);
-    } catch (e) { fallback(); }
+  /* 소리 줄: 하나가 끝난 뒤에 다음 것을 낸다 */
+  function audNext(){
+    if (AUD.cur || !AUD.q.length) return;
+    var job = AUD.q.shift(), my = AUD.gen, done = false;
+    var stopFn = srcPlay(job.txt, job.rate, job.speech, function(){
+      done = true;
+      if (my !== AUD.gen) return;
+      AUD.cur = null;
+      AUD.t = setTimeout(function(){ AUD.t = 0; audNext(); }, job.gap == null ? AUD.gap : job.gap);
+    });
+    if (!done) AUD.cur = stopFn;
+  }
+  function audHalt(){
+    AUD.gen++; clearTimeout(AUD.t); AUD.t = 0; AUD.q = [];
+    var c = AUD.cur; AUD.cur = null; if (c) c();
+    return !!c;
+  }
+  /* items: [{txt, rate}] · o.now: 하던 소리를 끊고 바로 · o.tag: 아직 재생 전인 같은 종류의 안내는 최신 것만 남긴다 */
+  function aud(items, o){
+    o = o || {};
+    var list = [], i;
+    for (i = 0; i < items.length; i++){ if (items[i] && items[i].txt) list.push(items[i]); }
+    if (!list.length) return;
+    var cut = false;
+    if (o.now) cut = audHalt();
+    else if (o.tag){ for (i = AUD.q.length - 1; i >= 0; i--){ if (AUD.q[i].tag === o.tag) AUD.q.splice(i, 1); } }
+    for (i = 0; i < list.length; i++) AUD.q.push({txt:list[i].txt, rate:list[i].rate, speech:!!list[i].speech, gap:list[i].gap, tag:o.tag || ''});
+    if (o.now && cut){
+      /* iOS는 취소(cancel)와 말하기(speak)가 같은 순간에 겹치면 둘 다 소리 낼 때가 있다: 아주 잠깐 쉬었다 시작한다 */
+      AUD.t = setTimeout(function(){ AUD.t = 0; audNext(); }, 40);
+    } else audNext();
   }
   /* 조각을 누르면 그 조각의 소리, 글자 하나가 완성되면 그 글자의 소리 */
   function pieceIdx(ch){ for (var j = 0; j < S.target.length; j++) if (S.slots[j] === null && S.target[j] === ch) return j; return -1; }
   function speakPiece(ch){
     if (!M.voice) return;
     var j = pieceIdx(ch);
-    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
-    voiceSay(jamoText(ch, j > -1 ? roleOf(j) : ''), .7);
+    aud([{txt: jamoText(ch, j > -1 ? roleOf(j) : ''), rate: .7}], {now:true});
   }
-  function speakSyl(c){ if (!M.voice) return; voiceSay(c, .7, null, false); }
+  function speakSyl(c){ if (!M.voice) return; aud([{txt: c, rate: .7}], {now:true}); }
+  function speakLine(txt, rate){ if (txt) aud([{txt:String(txt), rate: rate || .8}], {now:true, tag:'line'}); }
   function sylDoneAt(i){
     var k = 0, res = null;
     S.lens.forEach(function(len, si){
@@ -978,26 +1020,19 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   function announce(msg){
     try {
       if (!M.voice || !('speechSynthesis' in window)) return;
-      var ss = window.speechSynthesis; pickVoice();
-      var txt = String(msg).replace(/[ㄱ-ㅎㅏ-ㅣ]/g, function(c){ return JAMO_NAME[c] || c; }).replace(/[‘’“”★]|\p{Extended_Pictographic}️?/gu, '').replace(/\s+/g, ' ');
-      var u = new SpeechSynthesisUtterance(txt); u.lang = 'ko-KR';
-      if (koVoice){ u.voice = koVoice; u.lang = koVoice.lang.replace('_', '-'); }
-      u.rate = .85; ss.cancel(); ss.speak(u);
+      var txt = String(msg).replace(/[ㄱ-ㅎㅏ-ㅣ]/g, function(c){ return JAMO_NAME[c] || c; }).replace(/[‘’“”★]|\p{Extended_Pictographic}️?/gu, '').replace(/\s+/g, ' ').trim();
+      if (!txt) return;
+      /* 안내 문구는 지금 나는 자모·음절 소리가 끝난 뒤에 이어서 낸다 */
+      aud([{txt: txt, rate: .85, speech: true}], {tag: 'info'});
     } catch (e) {}
   }
-  var dTok = 0;
   function speak(word, explicit, withSent){
     try {
-      var ss = ('speechSynthesis' in window) ? window.speechSynthesis : null;
-      if (ss && (explicit || !M.voice)) ss.cancel();
-      var a = analyze(word), list = a && a.syl.length > 1 ? word.split('').concat([word]) : [word, word], tok = ++dTok, i = 0;
+      var a = analyze(word), list = a && a.syl.length > 1 ? word.split('').concat([word]) : [word, word];
       if (withSent && M.voice) list = list.concat([sentenceOf(word)]);
       /* 글자 하나씩 또박또박, 사이에 잠깐 쉬고 마지막에 전체와 짧은 문장을 읽는다 */
-      (function next(){
-        if (tok !== dTok || i >= list.length) return;
-        var w = list[i++];
-        voiceSay(w, w.length > 3 ? .8 : .6, function(){ setTimeout(next, 380); }, true);
-      })();
+      var items = list.map(function(w){ return {txt: w, rate: w.length > 3 ? .8 : .6, gap: 360}; });
+      aud(items, explicit ? {now: true, tag: 'word'} : {tag: 'word'});
     } catch (e) {}
   }
 
@@ -1767,8 +1802,11 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
 
   function roomBtn(){ return '<button class="go roomgo' + (canBuy() ? ' can' : '') + '" data-act="room">' + ICON('acorn') + ' 토리의 방 꾸미기</button>'; }
   function wsBtn(){ return Object.keys(S.collected).length >= 3 ? '<button class="go ws" data-act="free">' + ICON('piece') + ' 글자 공방</button>' : ''; }
+  var lastScreen = null;
   function render(){
     clearHand();
+    /* 화면이 바뀌면 이전 화면의 소리는 끊는다 */
+    if (lastScreen !== S.screen){ lastScreen = S.screen; audHalt(); }
     $('#prog').innerHTML = progHTML();
     $('#homeBtn').hidden = S.screen === 'home';
     whoEl.dataset.who = 'squirrel';
@@ -1820,6 +1858,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
     if (phase === 'asm1'){ S.target = S.m.parts.slice(); S.lens = S.m.lens.slice(); S.tiles = makeTiles(S.target, false); }
     else { S.target = S.m.next.parts.slice(); S.lens = S.m.next.lens.slice(); S.tiles = makeTiles(S.m.parts.slice(), true); }
     S.slots = S.target.map(function(){ return null; }); S.fresh = true;
+    audHalt();
     render();
     say(phase === 'asm1' ? '조각을 맞춰 보자!' : relateLine(S.m.word, S.m.next.word) + ' 낱말을 만들어 보자!', '', null);
     speak(phase === 'asm1' ? S.m.word : S.m.next.word);
@@ -1886,7 +1925,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
     var i = S.slots.indexOf(null); if (i < 0) return;
     S.hint = Math.min(S.hint + 1, 3);
     var want = roleOf(i) === '모음' ? '모음' : '자음';
-    if (S.hint === 1){ say('먼저 소리를 들어 봐요!', 'nudge'); speak((S.phase === 'asm1' ? S.m : S.m.next).word, true); }
+    if (S.hint === 1){ say('먼저 소리를 들어 봐요!', 'nudge'); speak((S.phase === 'asm1' ? S.m : S.m.next).word); }
     else if (S.hint === 2){ S.pulse = null; say('지금은 ' + want + ' 칸이에요. ' + want + ' 조각을 찾아봐요!', 'nudge'); showHand(); }
     else { render(); carry(); }
   }
@@ -2015,7 +2054,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
       S.token++; S.m = cardMission(b.dataset.w); S.thumb = null; S.foundNext = false; S.screen = 'scan'; render(); say('찰칵! 살펴보고 있어요.');
       var tk = S.token; setTimeout(function(){ if (tk === S.token) startBuild('asm1'); }, 1300);
     }
-    else if (act === 'sentspk'){ var sw = (S.phase === 'asm1' ? S.m : S.m.next).word; try { window.speechSynthesis.cancel(); } catch (x) {} voiceSay(sentenceOf(sw), .8); }
+    else if (act === 'sentspk'){ var sw = (S.phase === 'asm1' ? S.m : S.m.next).word; speakLine(sentenceOf(sw), .8); }
     else if (act === 'listen'){ speak((S.phase === 'asm1' ? S.m : S.m.next).word, true); }
     else if (act === 'hint'){ giveHint(); }
     else if (act === 'wrongname'){
