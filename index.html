@@ -820,7 +820,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   }
   /* 소리는 이 한곳(AUD)에서만 낸다. 기기 목소리(speechSynthesis)와 녹음 파일(audio)을 한 줄로 세워
      자모 소리·음절 소리·칭찬 문구·낱말 철자가 절대 겹치지 않게 한다. */
-  var AUD = {gen:0, q:[], cur:null, t:0, gap:300};
+  var AUD = {gen:0, q:[], cur:null, t:0, gap:300, hold:0};
   /* 소리 하나를 끝까지 재생하고 끝나면 onEnd를 부른다. 돌려주는 함수를 부르면 그 소리를 끊는다. */
   function srcPlay(txt, rate, speechOnly, onEnd){
     var dead = false, stops = [];
@@ -870,6 +870,10 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   /* 소리 줄: 하나가 끝난 뒤에 다음 것을 낸다 */
   function audNext(){
     if (AUD.cur || !AUD.q.length) return;
+    /* 방금 소리를 끊었으면 아주 잠깐 쉬었다 낸다: iOS는 취소(cancel)와 말하기(speak)가 같은 순간에 겹치면 둘 다 소리 낼 때가 있다 */
+    var wait = AUD.hold ? AUD.hold - Date.now() : 0;
+    if (wait > 0){ AUD.t = setTimeout(function(){ AUD.t = 0; audNext(); }, wait); return; }
+    AUD.hold = 0;
     var job = AUD.q.shift(), my = AUD.gen, done = false;
     var stopFn = srcPlay(job.txt, job.rate, job.speech, function(){
       done = true;
@@ -881,7 +885,8 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   }
   function audHalt(){
     AUD.gen++; clearTimeout(AUD.t); AUD.t = 0; AUD.q = [];
-    var c = AUD.cur; AUD.cur = null; if (c) c();
+    var c = AUD.cur; AUD.cur = null;
+    if (c){ c(); AUD.hold = Date.now() + 45; }
     return !!c;
   }
   /* items: [{txt, rate}] · o.now: 하던 소리를 끊고 바로 · o.tag: 아직 재생 전인 같은 종류의 안내는 최신 것만 남긴다 */
@@ -890,14 +895,10 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
     var list = [], i;
     for (i = 0; i < items.length; i++){ if (items[i] && items[i].txt) list.push(items[i]); }
     if (!list.length) return;
-    var cut = false;
-    if (o.now) cut = audHalt();
+    if (o.now) audHalt();
     else if (o.tag){ for (i = AUD.q.length - 1; i >= 0; i--){ if (AUD.q[i].tag === o.tag) AUD.q.splice(i, 1); } }
     for (i = 0; i < list.length; i++) AUD.q.push({txt:list[i].txt, rate:list[i].rate, speech:!!list[i].speech, gap:list[i].gap, tag:o.tag || ''});
-    if (o.now && cut){
-      /* iOS는 취소(cancel)와 말하기(speak)가 같은 순간에 겹치면 둘 다 소리 낼 때가 있다: 아주 잠깐 쉬었다 시작한다 */
-      AUD.t = setTimeout(function(){ AUD.t = 0; audNext(); }, 40);
-    } else audNext();
+    audNext();
   }
   /* 조각을 누르면 그 조각의 소리, 글자 하나가 완성되면 그 글자의 소리 */
   function pieceIdx(ch){ for (var j = 0; j < S.target.length; j++) if (S.slots[j] === null && S.target[j] === ch) return j; return -1; }
