@@ -38,6 +38,10 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box}
+/* 화면의 버튼·글자는 끌어서 선택하지 않는다. 아이가 누르거나 어른이 꾹 누를 때 iOS Safari가 화면 글자를 파랗게 잡는 것을 막는다.
+   낱말 입력칸과 설정 코드 칸은 그대로 선택·복사·붙여넣기가 되어야 하므로 예외로 둔다. */
+html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,select,[contenteditable=""],[contenteditable="true"]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 html,body{margin:0}
 body{background-color:var(--paper);background-image:repeating-linear-gradient(to bottom,transparent 0 35px,var(--rule) 35px 36px);color:var(--ink);font-family:var(--font-body);font-size:18px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--paper)}
@@ -699,16 +703,18 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
 
   /* ----- 부모님·선생님이 정하는 맞춤 설정 ----- */
   var PKEY = 'malmoi2-plan';
-  var PLAN = {set:false, age:5, level:0, today:[], per:0, place:'', ts:0};
+  var PLAN = {set:false, age:5, level:0, today:[], per:0, place:'', nm:true, ts:0};
   function cleanPlan(o){
     o = o && typeof o === 'object' ? o : {};
     var age = Math.round(+o.age); if (!(age >= 3 && age <= 10)) age = 5;
     var lv = Math.round(+o.level); if (!(lv >= 0 && lv <= 3)) lv = 0;
     var per = Math.round(+o.per); if ([0, 1, 2, 3, 5, 10].indexOf(per) < 0) per = 0;
     var today = []; (Array.isArray(o.today) ? o.today : []).forEach(function(w){ w = typeof w === 'string' ? w.replace(/\s+/g, '') : ''; if (analyze(w) && today.indexOf(w) < 0 && today.length < 10) today.push(w); });
-    return {set:o.set !== false, age:age, level:lv, today:today, per:per, place:o.place === 'tap' ? 'tap' : '', ts:Math.max(0, +o.ts || 0)};
+    /* nm: 자음 조각을 읽을 때 이름을 함께 들려줄지. 정하지 않았거나 끈 적이 없으면 켜짐이다. */
+    return {set:o.set !== false, age:age, level:lv, today:today, per:per, place:o.place === 'tap' ? 'tap' : '', nm:!(o.nm === false || o.nm === 0 || o.nm === '0'), ts:Math.max(0, +o.ts || 0)};
   }
-  try { var rp = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (rp && rp.set) PLAN = cleanPlan(rp); } catch (e) {}
+  /* 다른 설정을 하나도 정하지 않아도 자모 이름 설정만은 남아 있어야 하므로, 저장된 설정이 있으면 그대로 읽는다. */
+  try { var rp = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (rp) PLAN = cleanPlan(rp); } catch (e) {}
   function savePlan(){ try { localStorage.setItem(PKEY, JSON.stringify(PLAN)); } catch (e) {} }
   function planLevel(){ return PLAN.level || ({4:1, 5:2}[PLAN.age] || 3); }
   function lvLimit(){ return PLAN.set ? planLevel() : 3; }
@@ -815,8 +821,18 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   var JSOUND = {'ㄱ':'그','ㄲ':'끄','ㄴ':'느','ㄷ':'드','ㄸ':'뜨','ㄹ':'르','ㅁ':'므','ㅂ':'브','ㅃ':'쁘','ㅅ':'스','ㅆ':'쓰','ㅇ':'이응','ㅈ':'즈','ㅉ':'쯔','ㅊ':'츠','ㅋ':'크','ㅌ':'트','ㅍ':'프','ㅎ':'흐','ㅏ':'아','ㅐ':'애','ㅑ':'야','ㅒ':'얘','ㅓ':'어','ㅔ':'에','ㅕ':'여','ㅖ':'예','ㅗ':'오','ㅘ':'와','ㅙ':'왜','ㅚ':'외','ㅛ':'요','ㅜ':'우','ㅝ':'워','ㅞ':'웨','ㅟ':'위','ㅠ':'유','ㅡ':'으','ㅢ':'의','ㅣ':'이'};
   var VX = {tts:false, rec:{}};
   function jamoText(ch, role){
-    if (role === '받침'){ var n = {'ㄱ':'윽','ㄴ':'은','ㄷ':'읃','ㄹ':'을','ㅁ':'음','ㅂ':'읍','ㅇ':'응'}[ch]; if (n) return n; }
+    /* 받침 자리에서는 받침으로 읽었을 때의 소리로 읽어 준다(ㄱ → 윽, ㄺ → 익) */
+    if (role === '받침'){ var n = {'ㄱ':'윽','ㄲ':'끅','ㄳ':'윽','ㄴ':'은','ㄵ':'은','ㄶ':'은','ㄷ':'읃','ㄹ':'을','ㄺ':'윽','ㄻ':'음','ㄼ':'을','ㄽ':'을','ㄾ':'을','ㄿ':'읍','ㅀ':'을','ㅁ':'음','ㅂ':'읍','ㅄ':'읍','ㅅ':'읏','ㅆ':'읏','ㅇ':'응','ㅈ':'읃','ㅊ':'읃','ㅋ':'큭','ㅌ':'읃','ㅍ':'읍','ㅎ':'읗'}[ch]; if (n) return n; }
     return JSOUND[ch] || ch;
+  }
+  /* 자음은 이름과 소리를 한 번에 들려준다: ㅁ → ‘미음, 므’, 받침 자리 ㅁ → ‘미음, 음’.
+     모음은 이름과 소리가 같아서 소리만, 이름과 소리가 같은 자음(ㅇ)도 한 번만 읽는다.
+     어른용 메뉴에서 끄면 예전처럼 소리만 들려준다. 쉼표를 써서 한 큐로 읽으므로 소리가 겹치지 않는다. */
+  function jamoSpeech(ch, role){
+    var snd = jamoText(ch, role), nm = JAMO_NAME[ch];
+    if (PLAN.nm === false || !nm || nm === snd || kind(ch) !== '자음') return snd;
+    if (snd === ch) return nm;
+    return nm + ', ' + snd;
   }
   /* 소리는 이 한곳(AUD)에서만 낸다. 기기 목소리(speechSynthesis)와 녹음 파일(audio)을 한 줄로 세워
      자모 소리·음절 소리·칭찬 문구·낱말 철자가 절대 겹치지 않게 한다. */
@@ -905,7 +921,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   function speakPiece(ch){
     if (!M.voice) return;
     var j = pieceIdx(ch);
-    aud([{txt: jamoText(ch, j > -1 ? roleOf(j) : ''), rate: .7}], {now:true});
+    aud([{txt: jamoSpeech(ch, j > -1 ? roleOf(j) : ''), rate: .7}], {now:true});
   }
   function speakSyl(c){ if (!M.voice) return; aud([{txt: c, rate: .7}], {now:true}); }
   function speakLine(txt, rate){ if (txt) aud([{txt:String(txt), rate: rate || .8}], {now:true, tag:'line'}); }
@@ -931,6 +947,13 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
     if (typeof SY === 'undefined' || !SY.avail || !SY.code) return;
     api('PUT', '/api/profiles/' + SY.code + '/plan', {plan:PLAN}).then(function(j){ PD.msg = j._s === 200 ? nowText() + '에 서버에도 저장했어요.' : '서버에는 저장하지 못했어요. 이 기기에는 저장돼 있어요.'; renderPlan(); }).catch(function(){});
   }
+  /* 자모 이름 함께 읽기: 맞춤 학습 설정과 같은 자리에 저장해 기기·설정 코드·서버 설정에 함께 실린다.
+     다른 설정과 달리 이것만 바꿨을 때 낱말 고르기 범위(나이·단계)는 그대로 둔다. */
+  function setNaming(on){
+    PLAN = cleanPlan(Object.assign({}, PLAN, {nm: !!on}));
+    PD.msg = on ? '자음 조각을 누르면 이름과 소리를 함께 들려줘요.' : '자음 조각을 누르면 소리만 들려줘요.';
+    planDirty(); renderPlan(); if (S.screen === 'home') render();
+  }
   function planPull(){
     if (typeof SY === 'undefined' || !SY.avail || !SY.code) return;
     api('GET', '/api/profiles/' + SY.code + '/plan').then(function(j){
@@ -950,6 +973,8 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
     h += '<p class="small" id="lvNote">' + LVNOTE[P.set ? P.level : 0] + '</p>';
     h += segHTML('하루 목표', 'per', [[0, '정하지 않음'], [1, '1개'], [2, '2개'], [3, '3개'], [5, '5개']], P.set ? P.per : '');
     h += segHTML('조각 놓기', 'place', [['', '끌거나 눌러서'], ['tap', '눌러서 쉽게']], P.set ? P.place : '');
+    h += segHTML('자모 소리', 'nm', [[1, '이름과 소리'], [0, '소리만']], P.nm === false ? 0 : 1);
+    h += '<p class="small">자음 조각을 누르면 ‘미음, 므’처럼 이름과 소리를 함께 들려줘요. 받침 자리에서는 ‘미음, 음’이에요. 모음은 소리만 들려줘요.</p>';
     h += '<div class="prow"><label class="pl" for="todayIn">오늘의 낱말 (쉼표로 구분, 최대 10개)</label><input id="todayIn" class="pin" type="text" maxlength="60" autocomplete="off" value="' + esc(P.today.join(', ')) + '" placeholder="예: 모자, 장갑, 신발"><button class="btn" id="todayGo">적용</button></div>';
     h += '<p class="small" id="planMsg" role="status" aria-live="polite">' + esc(PD.msg || (P.set ? '지금 설정: ' + P.age + '세 · ' + (P.level ? P.level + '단계' : '자동 ' + planLevel() + '단계') + (P.per ? ' · 하루 ' + P.per + '개' : '') : '아직 정하지 않았어요. 정하지 않으면 모든 낱말이 나와요.')) + '</p>';
     h += '<details class="pcode"><summary>설정 코드로 주고받기</summary><textarea id="planIn" rows="2" class="pin" placeholder="IEUMP1.으로 시작하는 설정 코드를 붙여 넣어요"></textarea><div class="prow"><button class="btn" id="planApply">코드 적용</button>' + (P.set ? '<button class="btn" id="planCopy">내 설정 코드 복사</button><button class="btn" id="planClear">설정 지우기</button>' : '') + '</div></details>';
@@ -960,12 +985,13 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
     el.addEventListener('click', function(e){
       var b = e.target.closest('[data-pk]');
       if (b){
-        var k = b.dataset.pk, v = b.dataset.pv, p = Object.assign({}, PLAN.set ? PLAN : {age:5, level:0, today:[], per:0, place:''});
+        var k = b.dataset.pk, v = b.dataset.pv, p = Object.assign({}, PLAN.set ? PLAN : {age:5, level:0, today:[], per:0, place:'', nm:PLAN.nm !== false});
+        if (k === 'nm'){ setNaming(String(v) !== '0'); return; }
         p[k] = k === 'place' ? v : +v; applyPlan(p); return;
       }
       if (e.target.id === 'todayGo'){
         var raw = ($('#todayIn').value || '').split(/[,，\s]+/).filter(Boolean), good = raw.filter(function(w){ return analyze(w); }), bad = raw.filter(function(w){ return !analyze(w); });
-        var p2 = Object.assign({}, PLAN.set ? PLAN : {age:5, level:0, today:[], per:0, place:''}, {today:good}); applyPlan(p2);
+        var p2 = Object.assign({}, PLAN.set ? PLAN : {age:5, level:0, today:[], per:0, place:'', nm:PLAN.nm !== false}, {today:good}); applyPlan(p2);
         PD.msg = good.length ? '오늘의 낱말 ' + good.length + '개를 정했어요.' + (bad.length ? ' (한글 1~3글자만 돼요: ' + bad.join(', ') + ')' : '') : '오늘의 낱말을 비웠어요.'; renderPlan(); return;
       }
       if (e.target.id === 'planApply'){
@@ -976,7 +1002,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
         var code = planEncode(); try { navigator.clipboard.writeText(code).then(function(){ PD.msg = '설정 코드를 복사했어요.'; renderPlan(); }, function(){ $('#planIn').value = code; PD.msg = '아래 칸의 코드를 직접 복사해 주세요.'; renderPlan(); }); } catch (x) { $('#planIn').value = code; }
         return;
       }
-      if (e.target.id === 'planClear'){ PLAN = {set:false, age:5, level:0, today:[], per:0, place:'', ts:Date.now()}; try { localStorage.removeItem(PKEY); } catch (x) {} PD.msg = '설정을 지웠어요. 모든 낱말이 나와요.'; renderPlan(); if (S.screen === 'home') render(); }
+      if (e.target.id === 'planClear'){ PLAN = {set:false, age:5, level:0, today:[], per:0, place:'', nm:PLAN.nm !== false, ts:Date.now()}; PD.msg = '설정을 지웠어요. 모든 낱말이 나와요.'; savePlan(); renderPlan(); if (S.screen === 'home') render(); }
     });
   }
   function diff(a, b){ var x = a.slice(), add = []; b.forEach(function(c){ var k = x.indexOf(c); if (k > -1) x.splice(k, 1); else add.push(c); }); return {rm:x, add:add}; }
@@ -1000,7 +1026,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
     help1:'조금 도와줘: 다음 조각이 반짝이고, 잠깐 멈추면 손가락 안내가 나와요.',
     help2:'많이 도와줘: 반짝이는 조각과 칸마다 흐린 글자, 바로 나오는 손가락 안내가 함께 나와요.'
   };
-  var JAMO_NAME = {'ㄱ':'기역','ㄲ':'쌍기역','ㄴ':'니은','ㄷ':'디귿','ㄸ':'쌍디귿','ㄹ':'리을','ㅁ':'미음','ㅂ':'비읍','ㅃ':'쌍비읍','ㅅ':'시옷','ㅆ':'쌍시옷','ㅇ':'이응','ㅈ':'지읒','ㅉ':'쌍지읒','ㅊ':'치읓','ㅋ':'키읔','ㅌ':'티읕','ㅍ':'피읖','ㅎ':'히읗','ㅏ':'아','ㅐ':'애','ㅑ':'야','ㅒ':'얘','ㅓ':'어','ㅔ':'에','ㅕ':'여','ㅖ':'예','ㅗ':'오','ㅘ':'와','ㅙ':'왜','ㅚ':'외','ㅛ':'요','ㅜ':'우','ㅝ':'워','ㅞ':'웨','ㅟ':'위','ㅠ':'유','ㅡ':'으','ㅢ':'의','ㅣ':'이'};
+  var JAMO_NAME = {'ㄱ':'기역','ㄲ':'쌍기역','ㄳ':'기역시옷','ㄴ':'니은','ㄵ':'니은지읒','ㄶ':'니은히읗','ㄷ':'디귿','ㄸ':'쌍디귿','ㄹ':'리을','ㄺ':'리을기역','ㄻ':'리을미음','ㄼ':'리을비읍','ㄽ':'리을시옷','ㄾ':'리을티읕','ㄿ':'리을피읖','ㅀ':'리을히읗','ㅁ':'미음','ㅂ':'비읍','ㅃ':'쌍비읍','ㅄ':'비읍시옷','ㅅ':'시옷','ㅆ':'쌍시옷','ㅇ':'이응','ㅈ':'지읒','ㅉ':'쌍지읒','ㅊ':'치읓','ㅋ':'키읔','ㅌ':'티읕','ㅍ':'피읖','ㅎ':'히읗','ㅏ':'아','ㅐ':'애','ㅑ':'야','ㅒ':'얘','ㅓ':'어','ㅔ':'에','ㅕ':'여','ㅖ':'예','ㅗ':'오','ㅘ':'와','ㅙ':'왜','ㅚ':'외','ㅛ':'요','ㅜ':'우','ㅝ':'워','ㅞ':'웨','ㅟ':'위','ㅠ':'유','ㅡ':'으','ㅢ':'의','ㅣ':'이'};
   function calmNow(){ return M.calm || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
   function syncModes(note){
     document.body.classList.toggle('calm', M.calm); document.body.classList.toggle('norew', !M.reward);
@@ -2086,7 +2112,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   });
   stageEl.addEventListener('click', function(e){
     var s = e.target.closest('.slot'); if (!s || S.screen !== 'build') return;
-    var i = +s.dataset.i; if (S.slots[i] !== null) { var tl = S.tiles.filter(function(x){ return x.id === S.slots[i]; })[0]; if (tl) speak(JAMO_NAME[tl.ch] ? JAMO_NAME[tl.ch] : tl.ch, true); }
+    var i = +s.dataset.i; if (S.slots[i] !== null) { var tl = S.tiles.filter(function(x){ return x.id === S.slots[i]; })[0]; if (tl) aud([{txt: jamoSpeech(tl.ch, roleOf(i)), rate: .7}], {now: true}); }
   });
   $('#homeBtn').addEventListener('click', handleHome);
 
@@ -2099,7 +2125,12 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   /* 어른용 버튼은 아이가 실수로 열지 않도록 1.5초 꾹 누르거나, 빠르게 두 번 눌러야 열린다 */
   (function(){
     var btn = $('#adultBtn'), t = null, last = 0;
-    function open(){ clearTimeout(t); btn.classList.remove('hold'); renderSync(); renderPlan(); planPull(); syncModes(); openSheet('adult'); }
+    /* 꾹 누르는 동안 브라우저가 잡아 둔 글자 선택이 있으면 연 순간 바로 푼다(iOS Safari에서 화면 전체가 파랗게 잡히던 문제) */
+    function open(){
+      clearTimeout(t); btn.classList.remove('hold');
+      try { if (window.getSelection) window.getSelection().removeAllRanges(); } catch (x) {}
+      renderSync(); renderPlan(); planPull(); syncModes(); openSheet('adult');
+    }
     function start(){ btn.classList.add('hold'); clearTimeout(t); t = setTimeout(open, 1500); }
     function stop(){ btn.classList.remove('hold'); clearTimeout(t); }
     btn.addEventListener('pointerdown', start); btn.addEventListener('pointerup', stop); btn.addEventListener('pointerleave', stop); btn.addEventListener('pointercancel', stop);

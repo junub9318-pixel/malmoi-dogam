@@ -32,6 +32,10 @@
   --warn-bg:#4B4220; --line:#34415F; --note:#3B3622; --noteline:#51492C; color-scheme:dark;
 }
 *{box-sizing:border-box}
+/* 화면의 버튼·글자는 끌어서 선택하지 않는다(아이가 누르거나 어른이 꾹 누를 때 글자가 파랗게 잡히지 않도록).
+   입력칸·설정 코드·기록 코드 칸은 그대로 선택·복사·붙여넣기가 되어야 하므로 예외로 둔다. */
+html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,select,[contenteditable=""],[contenteditable="true"]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 html,body{margin:0}
 body{background:var(--paper);color:var(--ink);font-family:var(--font-body);font-size:17px;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
 h1,h2,h3,p{margin:0}
@@ -178,6 +182,8 @@ header .back{margin-bottom:4px}
     <div class="prow"><span class="pl" id="plPer">하루 목표</span><div class="seg" role="radiogroup" aria-labelledby="plPer" data-k="per"></div></div>
     <div class="prow"><span class="pl" id="plPlace">조각 놓기</span><div class="seg" role="radiogroup" aria-labelledby="plPlace" data-k="place"></div></div>
     <p class="note">‘눌러서 쉽게’는 조각을 끌지 않고 누르기만 해도 알맞은 칸에 들어가요. 손 조작이 서툰 아이에게 좋아요.</p>
+    <div class="prow"><span class="pl" id="plNm">자모 소리</span><div class="seg" role="radiogroup" aria-labelledby="plNm" data-k="nm"></div></div>
+    <p class="note">자음 조각을 들려줄 때 ‘미음, 므’처럼 이름과 소리를 함께 읽어요. 받침 자리에서는 ‘미음, 음’이에요. 끄면 ‘므’처럼 소리만 읽어요. 모음은 언제나 소리만 읽어요.</p>
     <div class="prow"><span class="pl" id="plToday">오늘의 낱말</span><span class="note" style="margin:0">눌러서 고르세요(최대 10개). 고른 낱말이 먼저 나와요.</span></div>
     <div class="chips" id="plChips" role="group" aria-labelledby="plToday"></div>
     <div class="prow"><input class="pin" id="plWord" type="text" maxlength="12" autocomplete="off" placeholder="낱말 직접 넣기 (예: 장갑)" aria-label="오늘의 낱말 직접 넣기"><button class="btn" id="plAdd" type="button">넣기</button></div>
@@ -466,8 +472,8 @@ header .back{margin-bottom:4px}
   var WE = {}, AGE = {}, WORDS = [];
   DICT.split(' ').forEach(function(p){ var i = p.indexOf(':'); WE[p.slice(0, i)] = p.slice(i + 1); WORDS.push(p.slice(0, i)); });
   [[A6, 6], [A5, 5], [A4, 4]].forEach(function(p){ p[0].split(' ').forEach(function(w){ AGE[w] = p[1]; }); });
-  var PK = 'ieum-parent-plan', PL = {age:5, level:0, per:0, place:'', today:[]};
-  try { var r = JSON.parse(localStorage.getItem(PK) || 'null'); if (r) PL = {age:[4,5,6,7,8,9].indexOf(+r.age) > -1 ? +r.age : 5, level:[0,1,2,3].indexOf(+r.level) > -1 ? +r.level : 0, per:[0,1,2,3,5].indexOf(+r.per) > -1 ? +r.per : 0, place:r.place === 'tap' ? 'tap' : '', today:(Array.isArray(r.today) ? r.today : []).filter(function(w){ return WE[w]; }).slice(0, 10)}; } catch (e) {}
+  var PK = 'ieum-parent-plan', PL = {age:5, level:0, per:0, place:'', today:[], nm:1};
+  try { var r = JSON.parse(localStorage.getItem(PK) || 'null'); if (r) PL = {age:[4,5,6,7,8,9].indexOf(+r.age) > -1 ? +r.age : 5, level:[0,1,2,3].indexOf(+r.level) > -1 ? +r.level : 0, per:[0,1,2,3,5].indexOf(+r.per) > -1 ? +r.per : 0, place:r.place === 'tap' ? 'tap' : '', today:(Array.isArray(r.today) ? r.today : []).filter(function(w){ return WE[w]; }).slice(0, 10), nm:(r.nm === 0 || r.nm === false || r.nm === '0') ? 0 : 1}; } catch (e) {}
   function el(id){ return document.getElementById(id); }
   function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function lvOf(w){
@@ -483,10 +489,10 @@ header .back{margin-bottom:4px}
   function planLevel(){ return PL.level || ({4:1, 5:2}[PL.age] || 3); }
   function fits(w){ return NOF.indexOf(w) < 0 && lvOf(w) <= planLevel() && (AGE[w] || 7) <= PL.age; }
   var LVNOTE = ['나이에 맞춰 자동으로 정해요. (4세 1단계, 5세 2단계, 6세부터 3단계)', '1단계: 받침 없는 글자 (모자, 나비)', '2단계: 받침 있는 글자 (책, 공, 곰)', '3단계: 복잡한 모음·겹받침 (가위, 닭, 사과)'];
-  var OPTS = {age:[4,5,6,7,8,9].map(function(a){ return [a, a + '세']; }), level:[[0, '자동'], [1, '1단계'], [2, '2단계'], [3, '3단계']], per:[[0, '정하지 않음'], [1, '1개'], [2, '2개'], [3, '3개'], [5, '5개']], place:[['', '끌거나 눌러서'], ['tap', '눌러서 쉽게']]};
+  var OPTS = {age:[4,5,6,7,8,9].map(function(a){ return [a, a + '세']; }), level:[[0, '자동'], [1, '1단계'], [2, '2단계'], [3, '3단계']], per:[[0, '정하지 않음'], [1, '1개'], [2, '2개'], [3, '3개'], [5, '5개']], place:[['', '끌거나 눌러서'], ['tap', '눌러서 쉽게']], nm:[[1, '이름과 소리'], [0, '소리만']]};
   function save(){ try { localStorage.setItem(PK, JSON.stringify(PL)); } catch (e) {} }
   function code(){
-    var o = {set:true, age:PL.age, level:PL.level, today:PL.today, per:PL.per, place:PL.place};
+    var o = {set:true, age:PL.age, level:PL.level, today:PL.today, per:PL.per, place:PL.place, nm:PL.nm !== 0};
     return 'IEUMP1.' + btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
   function msg(t){ el('plMsg').textContent = t || ''; }
@@ -499,7 +505,7 @@ header .back{margin-bottom:4px}
     var cand = WORDS.filter(fits).sort(function(a, b){ return (AGE[b] || 7) - (AGE[a] || 7) || a.length - b.length; });
     var show = PL.today.slice(); cand.forEach(function(w){ if (show.length < 28 && show.indexOf(w) < 0) show.push(w); });
     el('plChips').innerHTML = show.map(function(w){ var on = PL.today.indexOf(w) > -1; return '<button type="button" class="chip" data-w="' + esc(w) + '" aria-pressed="' + on + '"><span class="em" aria-hidden="true">' + WE[w] + '</span>' + esc(w) + '</button>'; }).join('');
-    el('plSum').textContent = '지금 설정: ' + PL.age + '세 · ' + (PL.level ? PL.level + '단계' : '자동(' + planLevel() + '단계)') + (PL.per ? ' · 하루 ' + PL.per + '개' : '') + (PL.place ? ' · 눌러서 쉽게' : '') + (PL.today.length ? ' · 오늘의 낱말 ' + PL.today.join(', ') : '') + '. 이 설정에 맞는 낱말은 ' + WORDS.filter(fits).length + '개예요.';
+    el('plSum').textContent = '지금 설정: ' + PL.age + '세 · ' + (PL.level ? PL.level + '단계' : '자동(' + planLevel() + '단계)') + (PL.per ? ' · 하루 ' + PL.per + '개' : '') + (PL.place ? ' · 눌러서 쉽게' : '') + (PL.nm ? ' · 자모 이름도 함께 읽기' : ' · 자모 소리만 읽기') + (PL.today.length ? ' · 오늘의 낱말 ' + PL.today.join(', ') : '') + '. 이 설정에 맞는 낱말은 ' + WORDS.filter(fits).length + '개예요.';
     el('plCode').value = code(); save();
   }
   el('plan').addEventListener('click', function(e){
@@ -521,7 +527,7 @@ header .back{margin-bottom:4px}
     try { navigator.clipboard.writeText(t).then(function(){ msg('설정 코드를 복사했어요. 아이 앱 어른용 메뉴에 붙여 넣어 주세요.'); }, fallback); } catch (e) { fallback(); }
   });
   el('plLocal').addEventListener('click', function(){
-    var o = {set:true, age:PL.age, level:PL.level, today:PL.today.slice(0, 10), per:PL.per, place:PL.place, ts:Date.now()};
+    var o = {set:true, age:PL.age, level:PL.level, today:PL.today.slice(0, 10), per:PL.per, place:PL.place, nm:PL.nm !== 0, ts:Date.now()};
     try { localStorage.setItem('malmoi2-plan', JSON.stringify(o)); }
     catch (e) { msg('이 브라우저에 저장하지 못했어요. 아래 설정 코드를 복사해서 아이 앱에 붙여 넣어 주세요.'); return; }
     msg('이 기기의 아이 앱에 바로 적용했어요. 아이 앱을 새로 열거나 어른용 메뉴를 열면 이 설정으로 낱말을 골라요.');
