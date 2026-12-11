@@ -859,17 +859,17 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   }
   try { document.addEventListener('touchstart', acUnlock, true); document.addEventListener('mousedown', acUnlock, true); } catch (e) {}
   function ttsUrl(txt, rate){
-    var u = '/api/tts?text=' + encodeURIComponent(txt);
+    var u = '/api/tts?text=' + encodeURIComponent(txt) + '&v=1';
     if (rate && rate < .95) u += '&rate=' + (Math.round(rate * 100) / 100);
     return u;
   }
-  /* 말이 시작하는 곳과 끝나는 곳만 남긴다 (앞 0.08초·뒤 0.12초 여유) */
+  /* 말이 시작하는 곳과 끝나는 곳만 남긴다 (앞 0.10초·뒤 0.12초 여유) */
   function clipSpan(buf){
     var ch = buf.getChannelData(0), n = ch.length, sr = buf.sampleRate || 24000, i, s = 0, e = n - 1;
-    for (i = 0; i < n; i++){ if (Math.abs(ch[i]) > .02){ s = i; break; } }
-    for (i = n - 1; i >= 0; i--){ if (Math.abs(ch[i]) > .02){ e = i; break; } }
+    for (i = 0; i < n; i++){ if (Math.abs(ch[i]) > .012){ s = i; break; } }
+    for (i = n - 1; i >= 0; i--){ if (Math.abs(ch[i]) > .012){ e = i; break; } }
     if (e <= s) return {off: 0, len: buf.duration};
-    var off = Math.max(0, s / sr - .08), end = Math.min(n / sr, e / sr + .12);
+    var off = Math.max(0, s / sr - .1), end = Math.min(n / sr, e / sr + .12);
     return {off: off, len: Math.max(.05, end - off)};
   }
   function loadClip(url){
