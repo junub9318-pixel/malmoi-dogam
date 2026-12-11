@@ -8,7 +8,9 @@
  *  - 2순위: Google 번역 음성 — Edge 쪽이 막히거나 늦으면 자동으로 넘어간다
  * 응답은 iOS Safari가 바로 재생하는 audio/mpeg(MP3)이고, 같은 문장은 변하지 않으므로 길게 캐시한다.
  *
- * rate: 앱이 speechSynthesis에 주던 속도(0.6 = 60%)를 그대로 받아 SSML 말 속도로 바꾼다.
+ * rate: 앱이 정한 속도(0.9 = 90%, 1.0 = 100%, 1.05 = 105%)를 받아 SSML 말 속도로 바꾼다.
+ *       값을 주지 않으면 보통 속도(+0%)다. 앱은 자모 0.9, 음절 0.95, 낱말 1.0, 안내·문장 1.05를 쓴다.
+ *       (예전 0.6~0.85는 ko-KR-SunHiNeural에서 답답할 만큼 느리게 들려 올렸다.)
  */
 
 const VOICE = 'ko-KR-SunHiNeural';
@@ -30,7 +32,7 @@ function xmlEscape(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-/* 0.6 → -40%, 0.85 → -15%, 1 → +0% (너무 느리거나 빠른 값은 잘라 낸다) */
+/* 0.9 → -10%, 1 → +0%, 1.05 → +5% (너무 느리거나 빠른 값은 잘라 낸다) */
 function rateToPercent(raw) {
   const n = parseFloat(raw);
   if (!isFinite(n) || n <= 0) return '+0%';
