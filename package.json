@@ -1,0 +1,12 @@
+{
+  "name": "malmoi-dogam",
+  "private": true,
+  "version": "1.0.0",
+  "description": "말모이 도감 - 사진으로 찍은 사물에서 한글을 배우는 아동용 한글 놀이 앱",
+  "engines": {
+    "node": "22.x"
+  },
+  "dependencies": {
+    "msedge-tts": "^2.1.1"
+  }
+}
