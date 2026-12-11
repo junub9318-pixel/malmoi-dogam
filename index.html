@@ -656,7 +656,11 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
     '장소':'집 학교 병원 산 바다 섬 강 숲'
   };
   var CGROUP = {'과일':'음식', '채소':'음식', '먹을 것':'음식', '집 동물':'동물', '야생 동물':'동물', '바다 동물':'동물', '곤충':'동물', '새':'동물'};
-  var ASSOC = '비 우산,해 달,달 별,가방 책,책 연필,연필 공책,가위 공책,신발 양말,양말 장갑,모자 안경,칫솔 비누,빵 우유,눈 눈사람,꽃 나비,꽃 벌,나무 새,나무 잎,고래 바다,강아지 고양이,토끼 당근,원숭이 바나나,곰 꿀,소 우유,닭 계란,병아리 닭,오리 물고기,문 열쇠,의자 침대,시계 달력,바지 셔츠,모자 목도리,풍선 선물,케이크 선물,컵 주스,컵 우유,포크 접시,사탕 과자,우산 신발,공 야구공,자동차 기차,비행기 로켓,기차 버스,거울 안경,전화 컴퓨터'.split(',');
+  var ASSOC = '비 우산,해 달,달 별,가방 공책,가방 책,책 연필,연필 공책,가위 공책,신발 양말,양말 장갑,모자 안경,칫솔 비누,빵 우유,눈 눈사람,꽃 나비,꽃 벌,나무 새,나무 잎,고래 바다,강아지 고양이,토끼 당근,원숭이 바나나,곰 꿀,소 우유,닭 계란,병아리 닭,오리 물고기,문 열쇠,의자 침대,시계 달력,바지 셔츠,모자 목도리,풍선 선물,케이크 선물,컵 주스,컵 우유,포크 접시,사탕 과자,우산 신발,공 야구공,자동차 기차,비행기 로켓,기차 버스,거울 안경,전화 컴퓨터'.split(',');
+  /* 시연 고정: 가방을 맞추면 다음 낱말은 언제나 공책으로 이어지고, 이 두 낱말은 나이·단계 설정과 상관없이 고를 수 있다. */
+  var FIXPAIR = ['가방', '공책'];
+  var NEXTFIX = {'가방':'공책'};
+  function fixedNext(w){ var n = NEXTFIX[w]; return n && canFind(n) ? n : ''; }
   var A4 = '공 책 컵 문 달 해 별 물 불 비 꽃 나무 새 곰 빵 우유 사탕 과자 밥 모자 신발 양말 장갑 인형 풍선 블록 의자 침대 칫솔 비누 사과 바나나 포도 딸기 수박 귤 강아지 고양이 토끼 돼지 소 오리 물고기 나비 기차 자동차 버스 비행기 자전거 손 발 코 입 귀 집 아기 바지 당근 감자';
   var A5 = '색연필 종이 자 가방 연필 공책 가위 시계 우산 안경 거울 달력 케이크 치즈 고구마 옥수수 토마토 오이 호랑이 사자 코끼리 기린 원숭이 개구리 거북이 고래 상어 구름 무지개 산 바다 학교 리본 선물 목도리 원피스 셔츠 접시 포크 전화 열쇠 닭 병아리 개미 거미 달팽이 눈사람 장미 튤립 풀 잎 햄버거 피자 라면 국수 만두 떡 도넛 주스 계란 복숭아 레몬 트럭 택시 소방차 숟가락 휴지 야구공 농구공 퍼즐 주사위 드럼 피아노 로봇 연 텐트 왕관 우체통';
   var A6 = '클립 압정 돋보기 자석 지도 컴퓨터 카메라 문어 오징어 새우 게 돌고래 선인장 여우 늑대 하마 악어 얼룩말 다람쥐 판다 코알라 낙타 사슴 펭귄 부엉이 독수리 비둘기 앵무새 지렁이 마늘 양파 버섯 호박 땅콩 소금 꿀 팝콘 빙수 핫도그 보트 로켓 망치 톱 냄비 빗자루 양초 전구 편지 신문 지갑 구두 넥타이 수영복 트럼펫 마이크 기타 낚시 활 스키 번개 얼음 병원 뼈 염소 쥐 벌 모기 바람 섬 강 숲 양';
@@ -725,7 +729,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   function lvLimit(){ return PLAN.set ? planLevel() : 3; }
   function todayLeft(){ return PLAN.set ? PLAN.today.filter(function(w){ return !S.collected[w]; }) : []; }
   function inToday(w){ return PLAN.set && PLAN.today.indexOf(w) > -1; }
-  function levelOK(w){ return !PLAN.set || levelOf(w) <= planLevel() || inToday(w); }
+  function levelOK(w){ return FIXPAIR.indexOf(w) > -1 || !PLAN.set || levelOf(w) <= planLevel() || inToday(w); }
   function canFind(w){ return !!WORDS[w] && analyze(w) && NOFIND.indexOf(w) < 0; }
   function allowed(w, loose){
     if (!canFind(w)) return false;
@@ -776,11 +780,14 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
     if (rl === '모음') return '모음만 바꾸면 ‘' + b + '’';
     if (rl === '붙이기') return '글자를 붙이면 ‘' + b + '’';
     if (rl === '빼기') return '글자를 빼면 ‘' + b + '’';
-    if (assoc(a, b)) return '‘' + a + '’와 함께 떠오르는 ‘' + b + '’';
+    if (assoc(a, b)) return '‘' + a + '’' + (hasBatchim(a) ? '과' : '와') + ' 함께 떠오르는 ‘' + b + '’';
     if (same) return '같은 ‘' + same + '’ 친구 ‘' + b + '’';
     return '이어서 ‘' + b + '’';
   }
   function pickNext(m){
+    /* 가방 다음은 늘 공책이다: 이미 도감에 모은 낱말이거나 나이·단계에 걸려도 그대로 이어 준다. */
+    var fx = fixedNext(m.word);
+    if (fx) return buildNext({word:fx, e:WORDS[fx][0], name:fx, find:findLine(fx)});
     var out = [], loose;
     for (loose = 0; loose < 2 && !out.length; loose++){
       Object.keys(WORDS).forEach(function(w){
