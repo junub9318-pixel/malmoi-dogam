@@ -33,6 +33,7 @@ SCRIPT = r"""
   function run(mode){
     var pt = mode === 'mouse' ? 'mouse' : 'touch';
     if (mode === 'easy') T.setPlan({set:true, place:'tap'});
+    else T.setPlan({set:true, place:''});   /* 그 밖에는 끌어서 놓기(기본) */
     T.S.m = T.mk('빵', '🍞'); T.startBuild('asm1');
     return wait(1000).then(function(){
       var ch = 'ㅏ';
@@ -41,7 +42,9 @@ SCRIPT = r"""
       var slot = document.querySelector('.slot[data-ch="' + ch + '"]');
       if (!tile || !slot){ log('NO TILE/SLOT tiles=' + tiles.length); return; }
       log('MODE=' + mode + ' pointerType=' + pt + ' tile=' + tile.getAttribute('aria-label') + ' slotIndex=' + slot.getAttribute('data-i'));
-      var a = tile.getBoundingClientRect(), b = slot.getBoundingClientRect();
+      var a = tile.getBoundingClientRect();
+      var b = slot.getBoundingClientRect();
+      if (mode === 'offdrop'){ var tr = document.querySelector('.tray').getBoundingClientRect(); b = {left: tr.left + tr.width/2, top: tr.top + tr.height/2, width: 0, height: 0}; }
       var x0 = a.left + a.width/2, y0 = a.top + a.height/2, x1 = b.left + b.width/2, y1 = b.top + b.height/2;
       log('tileCenter=' + Math.round(x0) + ',' + Math.round(y0) + ' slotCenter=' + Math.round(x1) + ',' + Math.round(y1) + ' viewport=' + window.innerWidth + 'x' + window.innerHeight);
       pev(tile, 'pointerdown', x0, y0, 7, pt);
@@ -68,7 +71,7 @@ SCRIPT = r"""
         return wait(800);
       }).then(function(){
         var after = document.querySelector('.slot[data-ch="' + ch + '"]');
-        log('DONE ghostAfter=' + JSON.stringify(gi()) + ' slotClass=' + (after ? after.className : 'gone') + ' preview=' + (document.querySelector('.preview') ? document.querySelector('.preview').textContent : ''));
+        log('DONE ghostAfter=' + JSON.stringify(gi()) + ' slotClass=' + (after ? after.className : 'gone') + ' preview=' + (document.querySelector('.preview') ? document.querySelector('.preview').textContent : '') + ' trayTiles=' + [].slice.call(document.querySelectorAll('.tray .tile')).map(function(t){ return t.getAttribute('aria-label'); }).join('|') + ' overLeft=' + document.querySelectorAll('.slot.over').length);
         document.title = 'DONE ' + mode;
       });
     }).catch(function(e){ log('FAIL ' + (e && e.message)); });
