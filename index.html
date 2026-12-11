@@ -1134,9 +1134,10 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   }
   function speak(word, explicit, withSent){
     try {
-      var a = analyze(word), list = a && a.syl.length > 1 ? word.split('').concat([word]) : [word, word];
-      if (withSent && M.voice) list = list.concat([sentenceOf(word)]);
-      /* 글자 하나씩 또박또박, 사이에 잠깐 쉬고 마지막에 전체와 짧은 문장을 읽는다 */
+      /* 낱말은 통째로 한 번만 읽는다: 음절로 쪼개거나 같은 낱말을 두 번 읽지 않는다.
+         문장까지 들려줄 때는 낱말 한 번에 이어서 짧은 문장 하나만 붙인다. */
+      var list = [word];
+      if (withSent && M.voice) list.push(sentenceOf(word));
       var items = list.map(function(w){ return {txt: w, rate: w.length > 3 ? RATE.line : (w.length > 1 ? RATE.word : RATE.syl), gap: 360}; });
       aud(items, explicit ? {now: true, tag: 'word'} : {tag: 'word'});
     } catch (e) {}
