@@ -201,8 +201,10 @@ p{margin:0}
 .tile .mark .ic{width:18px;height:18px;stroke-width:2.5}
 /* 끌고 있는 조각: 화면 맨 위(z-index 최대)에 떠서 손가락·커서를 따라온다.
    위치는 transform으로만 옮겨 레이아웃 없이 부드럽게 따라오고, 손가락 밑에 깔리지 않게 조금 위로 띄운다. */
-.ghost{position:fixed;left:0;top:0;z-index:2147483000;pointer-events:none;margin:0;--ts:88px;transform:translate3d(-50%,-50%,0);will-change:transform;opacity:1;visibility:visible;box-shadow:0 14px 22px rgba(0,0,0,.28)}
-.ghost.snap{outline:5px solid var(--yellow);outline-offset:3px;box-shadow:0 14px 22px rgba(0,0,0,.28),0 0 0 3px rgba(255,255,255,.92)}
+/* body를 붙여 특정도를 올린다: 아래쪽 테두리(::after) 규칙이 .tile에 position:relative를 걸어
+   .ghost의 position:fixed를 덮어쓰면, 조각이 문서 끝자리에 놓여 화면 밖으로 밀려 안 보인다. */
+body .ghost{position:fixed;left:0;top:0;right:auto;bottom:auto;z-index:2147483000;pointer-events:none;margin:0;padding:0;--ts:88px;transform:translate3d(-50%,-50%,0);will-change:transform;opacity:1;visibility:visible;box-shadow:0 14px 22px rgba(0,0,0,.28)}
+body .ghost.snap{outline:5px solid var(--yellow);outline-offset:3px;box-shadow:0 14px 22px rgba(0,0,0,.28),0 0 0 3px rgba(255,255,255,.92)}
 .flyer{position:fixed;left:0;top:0;z-index:95;pointer-events:none;display:flex;align-items:center;justify-content:center}
 .hand{position:fixed;left:0;top:0;pointer-events:none;z-index:80;margin:-6px 0 0 -16px;opacity:0}
 @keyframes pulse{50%{box-shadow:3px 3px 0 var(--shade),0 0 0 9px var(--yellow)}}
