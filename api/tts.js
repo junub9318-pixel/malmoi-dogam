@@ -33,11 +33,10 @@ function xmlEscape(s) {
 }
 
 /* 자모는 이름과 소리를 쉼표로 끊어 읽는다(예: '미음, 므').
-   Edge 신경망 음성은 쉼표만으로는 두 낱말이 붙어 들릴 때가 있어 그 자리에 짧은 쉼을 넣는다.
-   (xmlEscape 뒤에 넣어야 <break> 가 글자가 아니라 SSML 쉼으로 처리된다.) */
-const BREAK_MS = 300;
+   Edge 신경망 음성은 쉼표만으로는 두 낱말이 붙어 들릴 때가 있어 마침표로 바꿔 또렷하게 끊는다.
+   (SSML <break> 태그를 넣으면 msedge-tts가 거절해 구글 음성으로 넘어가 버려서 쓰지 않는다.) */
 function ssmlText(text) {
-  return xmlEscape(text).replace(/\s*[,，]\s*/g, ' <break time="' + BREAK_MS + 'ms"/> ');
+  return xmlEscape(text).replace(/\s*[,，]\s*/g, '. ');
 }
 
 /* 0.78 → -22%, 1 → +0%, 1.05 → +5% (너무 느리거나 빠른 값은 잘라 낸다) */
