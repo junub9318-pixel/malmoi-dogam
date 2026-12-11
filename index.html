@@ -2046,7 +2046,10 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
       var sfx = logEvent(S.phase === 'asm1' ? 'card' : 'new', it.word, S.misses);
       render();
       praise(pickMsg(S.phase === 'asm1' ? DONE1 : DONE2, S.phase).replace('#', it.word));
-      flyToGuide(); burst(); speak(it.word, false, true);
+      flyToGuide(); burst();
+      /* 낱말을 다 만들었을 때만 짧게 한 마디: 이어서 완성한 낱말과 문장이 끊기지 않게 한 줄로 낸다 */
+      if (M.voice) aud([{txt: '잘했어요!', rate: RATE.line, gap: 260}], {tag: 'praise'});
+      speak(it.word, false, true);
     } else {
       var sy = sylDoneAt(i); render(); praise(pickMsg(PRAISE, 'p')); if (sy) speakSyl(sy);
     }
