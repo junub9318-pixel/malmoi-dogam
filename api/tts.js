@@ -8,9 +8,9 @@
  *  - 2순위: Google 번역 음성 — Edge 쪽이 막히거나 늦으면 자동으로 넘어간다
  * 응답은 iOS Safari가 바로 재생하는 audio/mpeg(MP3)이고, 같은 문장은 변하지 않으므로 길게 캐시한다.
  *
- * rate: 앱이 정한 속도(0.9 = 90%, 1.0 = 100%, 1.05 = 105%)를 받아 SSML 말 속도로 바꾼다.
- *       값을 주지 않으면 보통 속도(+0%)다. 앱은 자모 0.9, 음절 0.95, 낱말 1.0, 안내·문장 1.05를 쓴다.
- *       (예전 0.6~0.85는 ko-KR-SunHiNeural에서 답답할 만큼 느리게 들려 올렸다.)
+ * rate: 앱이 정한 속도(0.78 = 78%, 1.0 = 100%, 1.05 = 105%)를 받아 SSML 말 속도로 바꾼다.
+ *       값을 주지 않으면 보통 속도(+0%)다. 앱은 자모 0.78, 음절 0.85, 낱말 0.88, 안내·문장 0.92를 쓴다.
+ *       (0.6~0.85는 ko-KR-SunHiNeural에서 답답할 만큼 느렸고, 0.9~1.05는 조금 빨라 그 사이로 맞췄다.)
  */
 
 const VOICE = 'ko-KR-SunHiNeural';
@@ -32,7 +32,15 @@ function xmlEscape(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-/* 0.9 → -10%, 1 → +0%, 1.05 → +5% (너무 느리거나 빠른 값은 잘라 낸다) */
+/* 자모는 이름과 소리를 쉼표로 끊어 읽는다(예: '미음, 므').
+   Edge 신경망 음성은 쉼표만으로는 두 낱말이 붙어 들릴 때가 있어 그 자리에 짧은 쉼을 넣는다.
+   (xmlEscape 뒤에 넣어야 <break> 가 글자가 아니라 SSML 쉼으로 처리된다.) */
+const BREAK_MS = 300;
+function ssmlText(text) {
+  return xmlEscape(text).replace(/\s*[,，]\s*/g, ' <break time="' + BREAK_MS + 'ms"/> ');
+}
+
+/* 0.78 → -22%, 1 → +0%, 1.05 → +5% (너무 느리거나 빠른 값은 잘라 낸다) */
 function rateToPercent(raw) {
   const n = parseFloat(raw);
   if (!isFinite(n) || n <= 0) return '+0%';
@@ -55,7 +63,7 @@ async function edgeTts(text, rate) {
   let stream = null;
   try {
     await tts.setMetadata(VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-    stream = tts.toStream(xmlEscape(text), { rate: rate });
+    stream = tts.toStream(ssmlText(text), { rate: rate });
     const chunks = [];
     for await (const chunk of stream.audioStream) chunks.push(chunk);
     const audio = Buffer.concat(chunks);
