@@ -862,7 +862,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   }
   try { document.addEventListener('touchstart', acUnlock, true); document.addEventListener('mousedown', acUnlock, true); } catch (e) {}
   function ttsUrl(txt, rate){
-    var u = '/api/tts?text=' + encodeURIComponent(txt) + '&v=3';
+    var u = '/api/tts?text=' + encodeURIComponent(txt) + '&v=4';
     /* 1.0은 서버 기본값(+0%)이라 붙이지 않고, 그 밖의 속도는 모두 보낸다 */
     if (rate && Math.abs(rate - 1) > .001) u += '&rate=' + (Math.round(rate * 100) / 100);
     return u;
