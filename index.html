@@ -199,7 +199,10 @@ p{margin:0}
 .tile.back{animation:wobble .5s}
 .tile .mark{position:absolute;top:-12px;right:-12px;width:30px;height:30px;border-radius:50%;background:var(--card);border:2px solid var(--ink);display:flex;align-items:center;justify-content:center}
 .tile .mark .ic{width:18px;height:18px;stroke-width:2.5}
-.ghost{position:fixed;z-index:100;pointer-events:none;transform:translate(-50%,-50%) scale(1.12) rotate(-4deg);--ts:84px}
+/* 끌고 있는 조각: 화면 맨 위(z-index 최대)에 떠서 손가락·커서를 따라온다.
+   위치는 transform으로만 옮겨 레이아웃 없이 부드럽게 따라오고, 손가락 밑에 깔리지 않게 조금 위로 띄운다. */
+.ghost{position:fixed;left:0;top:0;z-index:2147483000;pointer-events:none;margin:0;--ts:88px;transform:translate3d(-50%,-50%,0);will-change:transform;opacity:1;visibility:visible;box-shadow:0 14px 22px rgba(0,0,0,.28)}
+.ghost.snap{outline:5px solid var(--yellow);outline-offset:3px;box-shadow:0 14px 22px rgba(0,0,0,.28),0 0 0 3px rgba(255,255,255,.92)}
 .flyer{position:fixed;left:0;top:0;z-index:95;pointer-events:none;display:flex;align-items:center;justify-content:center}
 .hand{position:fixed;left:0;top:0;pointer-events:none;z-index:80;margin:-6px 0 0 -16px;opacity:0}
 @keyframes pulse{50%{box-shadow:3px 3px 0 var(--shade),0 0 0 9px var(--yellow)}}
@@ -1947,6 +1950,8 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   var lastScreen = null;
   function render(){
     clearHand();
+    /* 끌던 조각이 남아 있으면 지운다(화면이 바뀌면서 pointerup을 놓친 경우) */
+    $$('.ghost').forEach(function(g){ if (g.parentNode) g.parentNode.removeChild(g); });
     /* 화면이 바뀌어도 지금 나는 말은 끝까지 들려준다(칭찬·낱말·문장이 중간에 끊기지 않도록) */
     lastScreen = S.screen;
     $('#prog').innerHTML = progHTML();
@@ -2167,6 +2172,14 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   }
 
   /* 입력 */
+  /* 끌어서 놓기: 끄는 조각이 손가락·커서를 그대로 따라온다.
+     원래 조각은 흐리게 남기고, 화면 맨 위에 뜬 복사 조각(.ghost)이 따라온다.
+     터치에서는 조각이 손가락 밑에 깔려 보이지 않으므로 64px 위로 띄우고, 조각이 겹친 칸을 놓을 곳으로 삼는다.
+     움직임은 rAF에서 transform만 바꿔 레이아웃 없이 부드럽게 따라오게 하고,
+     손가락이 조각 밖으로 나가도 따라오도록 pointermove/up을 문서에 건다(캡처 실패·iOS 대비). */
+  function slotUnder(x, y){
+    var u = document.elementFromPoint(x, y); return u && u.closest ? u.closest('.slot') : null;
+  }
   function bindTiles(){
     $$('.tray .tile', stageEl).forEach(function(el){
       var id = +el.dataset.id;
@@ -2175,32 +2188,63 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
         if (e.button > 0) return;
         clearHand();
         var tt = S.tiles.filter(function(x){ return x.id === id; })[0]; if (tt && !S.done) speakPiece(tt.ch);
-        var sx = e.clientX, sy = e.clientY, ghost = null, moved = false, overSlot = null;
-        try { el.setPointerCapture(e.pointerId); } catch (x) {}
+        var pid = e.pointerId, sx = e.clientX, sy = e.clientY;
+        var lift = (e.pointerType === 'touch' || e.pointerType === 'pen') ? 64 : 14;
+        if (!e.pointerType && window.matchMedia && matchMedia('(pointer:coarse)').matches) lift = 64;
+        var ghost = null, moved = false, overSlot = null, gx = sx, gy = sy, raf = 0;
+        try { el.setPointerCapture(pid); } catch (x) {}
+        function glow(s){
+          if (s === overSlot) return;
+          if (overSlot) overSlot.classList.remove('over');
+          if (s) s.classList.add('over');
+          overSlot = s;
+          if (ghost) ghost.classList.toggle('snap', !!s);
+        }
+        function paint(){
+          raf = 0; if (!ghost) return;
+          var w = ghost.offsetWidth || 88, h = ghost.offsetHeight || 88;
+          var hw = w / 2 + 4, hh = h / 2 + 4, vw = window.innerWidth, vh = window.innerHeight;
+          var x = Math.min(Math.max(gx, hw), Math.max(hw, vw - hw));
+          var y = Math.min(Math.max(gy - lift, hh), Math.max(hh, vh - hh));
+          ghost.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0) translate(-50%,-50%) scale(' + (lift > 20 ? 1.18 : 1.12) + ') rotate(-4deg)';
+        }
+        /* 조각은 손가락보다 위에 떠 있으니 조각이 겹친 칸을 먼저 보고, 없으면 손가락 밑을 본다 */
+        function spot(){ return slotUnder(gx, gy - lift) || slotUnder(gx, gy); }
         function move(ev){
-          if (!moved && !easy() && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8){
-            moved = true; ghost = el.cloneNode(true); ghost.classList.add('ghost'); ghost.classList.remove('pop', 'pulse', 'want', 'back');
+          if (ev.pointerId !== pid) return;
+          gx = ev.clientX; gy = ev.clientY;
+          if (!moved){
+            if (Math.hypot(gx - sx, gy - sy) <= 8) return;
+            moved = true;
+            ghost = el.cloneNode(true);
+            ghost.classList.add('ghost'); ghost.classList.remove('pop', 'pulse', 'want', 'back', 'lifted');
+            ghost.setAttribute('aria-hidden', 'true');
             var bd = ghost.querySelector('.mark'); if (bd) bd.remove();
+            ghost.style.left = '0px'; ghost.style.top = '0px';
             document.body.appendChild(ghost); el.classList.add('lifted');
           }
-          if (ghost){
-            ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px';
-            var u = document.elementFromPoint(ev.clientX, ev.clientY), s = u && u.closest ? u.closest('.slot') : null;
-            if (overSlot && overSlot !== s) overSlot.classList.remove('over');
-            if (s) s.classList.add('over');
-            overSlot = s;
-          }
+          if (!raf) raf = requestAnimationFrame(paint);
+          glow(spot());
         }
         function up(ev){
-          el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+          document.removeEventListener('pointermove', move, true);
+          document.removeEventListener('pointerup', up, true);
+          document.removeEventListener('pointercancel', up, true);
+          try { el.releasePointerCapture(pid); } catch (x) {}
+          if (raf){ cancelAnimationFrame(raf); raf = 0; }
           if (ghost){
-            ghost.remove(); el.classList.remove('lifted'); if (overSlot) overSlot.classList.remove('over');
-            var u = document.elementFromPoint(ev.clientX, ev.clientY), s = u && u.closest ? u.closest('.slot') : null;
-            if (s) tryPlace(id, +s.dataset.i); else scheduleHand();
+            ghost.remove(); ghost = null; el.classList.remove('lifted'); glow(null);
+            gx = ev.clientX; gy = ev.clientY;
+            var s = spot();
+            if (easy()) tapTile(id);                 /* 쉬운 조작: 끌어도 조각은 늘 제자리 칸으로 들어간다 */
+            else if (s) tryPlace(id, +s.dataset.i);
+            else scheduleHand();
           } else if (ev.type === 'pointerup'){ tapTile(id); }
           else scheduleHand();
         }
-        el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+        document.addEventListener('pointermove', move, true);
+        document.addEventListener('pointerup', up, true);
+        document.addEventListener('pointercancel', up, true);
       });
     });
   }
