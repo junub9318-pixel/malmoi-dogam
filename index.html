@@ -1756,21 +1756,33 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
     AI.ready = true;
     if (S.screen === 'home'){ render(); coachEl.textContent = camOK() ? '사물을 찍어 볼까요?' : '카드를 하나 골라 볼까요?'; S.msg = coachEl.textContent; }
   }
+  /* AI에게 보낼 사진은 긴 쪽 1024px JPEG(blob)로 줄이고,
+     화면·도감에 남길 사진은 긴 쪽 640px 썸네일 JPEG data URL로 함께 만든다.
+     blob: URL은 URL.revokeObjectURL()로 지우면 그 주소를 쓰는 <img>가 모두 한꺼번에 깨진다.
+     한 미션에서 사진을 두 번(첫 낱말 → 찾을 낱말) 찍고 그 사진이 축하 화면과 도감 카드에 남으므로,
+     화면에 남는 사진은 지워지지 않는 data URL로 보관한다. */
   function scalePhoto(file){
     return new Promise(function(res, rej){
       var img = new Image(), u = URL.createObjectURL(file);
       img.onload = function(){
         var r = Math.min(1, 1024 / Math.max(img.width, img.height)), c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r));
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
-        c.toBlob(function(b){ b ? res(b) : rej(new Error('blob')); }, 'image/jpeg', .82);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        var tr = Math.min(1, 640 / Math.max(c.width, c.height)), tc = document.createElement('canvas');
+        tc.width = Math.max(1, Math.round(c.width * tr)); tc.height = Math.max(1, Math.round(c.height * tr));
+        tc.getContext('2d').drawImage(c, 0, 0, tc.width, tc.height);
+        var thumb = tc.toDataURL('image/jpeg', .72);
+        URL.revokeObjectURL(u);
+        c.toBlob(function(b){ b ? res({blob:b, thumb:thumb}) : rej(new Error('blob')); }, 'image/jpeg', .82);
       };
       img.onerror = function(){ URL.revokeObjectURL(u); rej(new Error('img')); };
       img.src = u;
     });
   }
 
-  function setThumb(blob){ if (S.thumb){ try { URL.revokeObjectURL(S.thumb); } catch (e) {} } S.thumb = URL.createObjectURL(blob); }
+  /* 이전 사진은 축하 화면(S.m.photo)과 도감 카드(S.collected[].photo)가 함께 보고 있어 지우면 안 된다.
+     data URL은 주소가 사라지지 않으므로 새 사진으로 바꿔 끼우기만 한다. */
+  function setThumb(thumb){ S.thumb = thumb || null; }
 
   /* 화면 */
   var STEP = {home:1, scan:1, build:2, free:2, find:3, cele:3};
@@ -2143,9 +2155,10 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   function handlePhoto(file){
     var tk = ++S.token, verifying = S.camMode === 'verify';
     S.screen = 'scan'; render(); say(verifying ? '맞는지 살펴볼게요!' : '무엇인지 살펴볼게요!');
-    scalePhoto(file).then(function(blob){
+    scalePhoto(file).then(function(p){
       if (tk !== S.token) return;
-      setThumb(blob); render();
+      var blob = p.blob;
+      setThumb(p.thumb); render();
       var photo = S.thumb;
       if (!verifying){
         return AI.recognize(blob).then(function(r){
