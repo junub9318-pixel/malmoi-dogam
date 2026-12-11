@@ -2388,7 +2388,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
       log('MODE=' + mode + ' pointerType=' + pt + ' tile=' + tile.getAttribute('aria-label') + ' slotIndex=' + slot.getAttribute('data-i'));
       var a = tile.getBoundingClientRect();
       var b = slot.getBoundingClientRect();
-      if (mode === 'offdrop'){ var tr = document.querySelector('.tray').getBoundingClientRect(); b = {left: tr.left + tr.width/2, top: tr.top + tr.height/2, width: 0, height: 0}; }
+      if (mode === 'offdrop'){ b = {left: Math.round(window.innerWidth * 0.12), top: Math.round(window.innerHeight * 0.16), width: 0, height: 0}; }
       var x0 = a.left + a.width/2, y0 = a.top + a.height/2, x1 = b.left + b.width/2, y1 = b.top + b.height/2;
       log('tileCenter=' + Math.round(x0) + ',' + Math.round(y0) + ' slotCenter=' + Math.round(x1) + ',' + Math.round(y1) + ' viewport=' + window.innerWidth + 'x' + window.innerHeight);
       pev(tile, 'pointerdown', x0, y0, 7, pt);
