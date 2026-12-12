@@ -375,7 +375,7 @@ body.norew #roomFab{display:none}
 .syncmsg{margin-top:12px;color:var(--ink)}
 
 .synch{font-family:var(--font-hand);font-weight:700;font-size:1.3rem;margin:20px 0 6px}
-.codebox{width:100%;margin-top:10px;padding:8px 10px;border:3px solid var(--ink);border-radius:var(--r2);background:var(--card);color:var(--ink);font-size:.8rem;line-height:1.3;word-break:break-all;resize:vertical}
+.codebox{width:100%;margin-top:10px;padding:10px 12px;border:3px solid var(--ink);border-radius:var(--r2);background:var(--card);color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1rem;line-height:1.45;word-break:break-all;overflow-wrap:anywhere;resize:vertical;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 
 /* 글자 공방, 꾸미기 안내 (첨부 파일에서 가져옴. 끝없이 깜빡이는 효과는 감각이 예민한 아이를 위해 뺐다) */
 .jt{--ts:72px;width:var(--ts);aspect-ratio:1;border:3px solid var(--ink);border-radius:var(--r1);color:var(--tile-ink);font-family:var(--font-block);font-size:calc(var(--ts)*.5);display:inline-flex;align-items:center;justify-content:center;box-shadow:3px 3px 0 var(--shade);cursor:pointer;padding:0}
@@ -1565,7 +1565,7 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   });
 
   /* 서버 저장: 서버 버전에서만 켜진다. 저장 코드(8자리)로 아이를 구분하고, 이름과 사진은 보내지 않는다. */
-  var SY = {avail:false, code:null, ts:0, dirty:false, timer:null, busy:false, msg:'', last:0, ask:'', note:''};
+  var SY = {avail:false, code:null, ts:0, dirty:false, timer:null, busy:false, msg:'', last:0, ask:'', note:'', exp:'', wantSel:false};
   try { SY.code = localStorage.getItem('malmoi2-code') || null; SY.ts = +localStorage.getItem('malmoi2-ts') || 0; } catch (e) {}
   var _saveG = saveG, _saveCards = saveCards, _saveLog = saveLog, _saveModes = saveModes;
   function touch(){
@@ -1626,6 +1626,29 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
   }
   function syncStart(){ SY.avail = true; if (SY.code){ pull(false); planPull(); } renderSync(); }
   function hasLocal(){ return G.xp > 0 || LG.ev.length > 0 || Object.keys(S.collected).length > 0; }
+  /* 기록 코드는 클립보드가 없는 화면(미니앱 웹뷰)에서도 쓸 수 있어야 하므로,
+     버튼을 누르면 코드를 화면에 그대로 보여 주고 자동으로 선택해 둔다.
+     상자는 renderSync 안에서만 만들어지므로 여러 번 눌러도 하나만 남는다. */
+  function selectExp(){
+    var b = $('#expBox'); if (!b) return;
+    try { b.focus(); } catch (e1) {}
+    try { b.select(); } catch (e2) {}
+    try { b.setSelectionRange(0, b.value.length); } catch (e3) {}
+  }
+  /* 안내 문구만 바꾼다. renderSync로 다시 그리면 방금 선택해 둔 코드 선택이 풀리기 때문. */
+  function setSyncMsg(t){
+    SY.msg = t;
+    var el = $('#syncBody'); if (!el) return;
+    var p = el.querySelector('.syncmsg');
+    if (!p){
+      p = document.createElement('p');
+      p.className = 'small syncmsg';
+      p.setAttribute('role', 'status');
+      p.setAttribute('aria-live', 'polite');
+      el.appendChild(p);
+    }
+    p.textContent = t;
+  }
   function renderSync(){
     var el = $('#syncBody'); if (!el) return;
     var h = '';
@@ -1643,9 +1666,10 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
       if (SY.ask === 'off') h += '<p class="small">끊어도 이 기기의 기록과 서버의 기록은 지워지지 않아요.</p>';
     }
     h += '<h4 class="synch">부모님께 기록 보내기</h4><p class="small">‘말모이 학부모’ 앱에 붙여 넣으면 아이가 한 활동과 앱이 건넨 피드백을 볼 수 있어요. 이름과 사진은 들어 있지 않아요. 복사한 뒤의 기록은 새로 복사해야 반영돼요.</p><div class="syncrow"><button class="btn" data-s="export">기록 코드 복사</button><a class="btn btnlink" href="parent.html">말모이 학부모 열기</a></div>';
-    if (SY.exp) h += '<textarea class="codebox" readonly rows="3" aria-label="기록 코드" onfocus="this.select()">' + esc(SY.exp) + '</textarea>';
+    if (SY.exp) h += '<textarea id="expBox" class="codebox" readonly rows="4" spellcheck="false" aria-label="기록 코드" onfocus="this.select()">' + esc(SY.exp) + '</textarea>';
     if (SY.msg) h += '<p class="small syncmsg" role="status" aria-live="polite">' + esc(SY.msg) + '</p>';
     el.innerHTML = h;
+    if (SY.wantSel && SY.exp){ SY.wantSel = false; selectExp(); }
   }
   function b64u(u){ var s = ''; for (var i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   function makeCode(){
@@ -1662,10 +1686,14 @@ body:not(.did) #roomFab,body:not(.did) .hgo{display:none}
     var a = b.dataset.s;
     if (a === 'export'){
       makeCode().then(function(code){
-        SY.exp = code;
-        var ok = function(){ SY.msg = '기록 코드를 복사했어요. 말모이 학부모 앱에 붙여 넣어 주세요.'; renderSync(); };
-        var no = function(){ SY.msg = '복사하지 못했어요. 아래 글을 꾹 눌러 직접 복사해 주세요.'; renderSync(); };
-        try { navigator.clipboard.writeText(code).then(ok, no); } catch (er) { no(); }
+        SY.exp = code; SY.wantSel = true; SY.msg = '';
+        renderSync();
+        var done = false;
+        var ok = function(){ if (done) return; done = true; setSyncMsg('복사됐어요. 말모이 학부모 앱에 붙여 넣어 주세요.'); };
+        var no = function(){ if (done) return; done = true; setSyncMsg('복사가 안 되면 아래 코드를 길게 눌러 선택한 뒤 복사해 주세요.'); };
+        if (!(navigator.clipboard && navigator.clipboard.writeText)){ no(); return; }
+        try { navigator.clipboard.writeText(code).then(ok, no); } catch (er) { no(); return; }
+        setTimeout(function(){ no(); }, 1800);
       }).catch(function(){ SY.msg = '기록 코드를 만들지 못했어요.'; renderSync(); });
       return;
     }
